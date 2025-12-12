@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lamani to English Translator</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f2f5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background: white;
+            padding: 2rem;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 90%;
+            max-width: 500px;
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 2rem;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2rem;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            outline: none;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button.recording {
+            background-color: #dc3545;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+            100% { transform: scale(1); }
+        }
+        #result {
+            margin-top: 2rem;
+            font-size: 1.5rem;
+            color: #28a745;
+            font-weight: bold;
+            min-height: 1.5em;
+        }
+        .status {
+            margin-top: 1rem;
+            color: #666;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Lamani Translator</h1>
+        <p>Click to start recording, click again to stop.</p>
+        <button id="recordBtn">🎤 Start Recording</button>
+        <div class="status" id="status">Ready</div>
+        <div id="result"></div>
+    </div>
+
+    <script>
+        const recordBtn = document.getElementById('recordBtn');
+        const statusDiv = document.getElementById('status');
+        const resultDiv = document.getElementById('result');
+        
+        let mediaRecorder;
+        let audioChunks = [];
+        let isRecording = false;
+
+        recordBtn.addEventListener('click', async () => {
+            if (!isRecording) {
+                // Start Recording
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+
+                    mediaRecorder.ondataavailable = event => {
+                        audioChunks.push(event.data);
+                    };
+
+                    mediaRecorder.onstop = async () => {
+                        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                        sendAudio(audioBlob);
+                    };
+
+                    mediaRecorder.start();
+                    isRecording = true;
+                    recordBtn.textContent = "⏹ Stop Recording";
+                    recordBtn.classList.add("recording");
+                    statusDiv.textContent = "Recording...";
+                    resultDiv.textContent = "";
+                } catch (err) {
+                    console.error("Error accessing microphone:", err);
+                    statusDiv.textContent = "Error: Could not access microphone.";
+                }
+            } else {
+                // Stop Recording
+                mediaRecorder.stop();
+                isRecording = false;
+                recordBtn.textContent = "🎤 Start Recording";
+                recordBtn.classList.remove("recording");
+                statusDiv.textContent = "Processing...";
+            }
+        });
+
+        async function sendAudio(blob) {
+            const formData = new FormData();
+            formData.append('audio_data', blob);
+
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                const data = await response.json();
+                if (data.error) {
+                    statusDiv.textContent = "Error: " + data.error;
+                } else {
+                    statusDiv.textContent = "Translation Complete";
+                    resultDiv.textContent = data.translation;
+                    
+                    // Text to Speech for the result
+                    const utterance = new SpeechSynthesisUtterance(data.translation);
+                    speechSynthesis.speak(utterance);
+                }
+            } catch (err) {
+                console.error("Error sending audio:", err);
+                statusDiv.textContent = "Error connecting to server.";
+            }
+        }
+    </script>
+</body>
+</html>
